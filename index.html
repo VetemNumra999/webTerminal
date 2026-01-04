@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>TERMINAL</title>
+  <style>
+    :root{
+      --bg:#000;
+      --green:#00ff66;
+      --green2:#00cc55;
+      --yellow:#ffff00;
+      --red:#ff0033;
+      --border: rgba(0,255,102,.35);
+      --glow: rgba(0,255,102,.22);
+      --dim: rgba(0,255,102,.7);
+      --mono: "Courier New", monospace;
+    }
+
+    *{margin:0;padding:0;box-sizing:border-box}
+    body{
+      background:var(--bg);
+      color:var(--green);
+      font-family:var(--mono);
+      min-height:100vh;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:24px;
+      overflow-x:hidden;
+    }
+
+    /* subtle scanlines */
+    body:before{
+      content:"";
+      position:fixed; inset:0;
+      pointer-events:none;
+      background:linear-gradient(
+        to bottom,
+        rgba(255,255,255,0.03),
+        rgba(255,255,255,0.00) 2px
+      );
+      background-size: 100% 4px;
+      mix-blend-mode: overlay;
+      opacity:.18;
+    }
+
+    .container{
+      width:100%;
+      max-width:820px;
+    }
+
+    .titlebar{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:12px;
+      padding:14px 16px;
+      border:1px solid var(--border);
+      box-shadow:0 0 18px var(--glow);
+      background:rgba(0,255,102,.03);
+    }
+
+    .title-left{
+      display:flex;
+      align-items:center;
+      gap:12px;
+      min-width:0;
+    }
+
+    .diamond{
+      width:14px;height:14px;
+      background:var(--green);
+      transform:rotate(45deg);
+      box-shadow:0 0 14px var(--glow);
+      flex:0 0 auto;
+    }
+
+    .title{
+      font-size:18px;
+      letter-spacing:4px;
+      white-space:nowrap;
+      overflow:hidden;
+      text-overflow:ellipsis;
+      position:relative;
+    }
+
+    /* glitch class toggled by JS */
+    .glitch{
+      animation: glitch 420ms steps(2,end) 1;
+      text-shadow:
+        2px 0 rgba(255,0,100,.65),
+        -2px 0 rgba(0,180,255,.45),
+        0 0 12px rgba(0,255,102,.35);
+    }
+    @keyframes glitch{
+      0%{ transform:translate(0,0) skewX(0deg); }
+      20%{ transform:translate(-2px,0) skewX(6deg); }
+      40%{ transform:translate(2px,-1px) skewX(-6deg); }
+      60%{ transform:translate(-1px,1px) skewX(4deg); }
+      80%{ transform:translate(1px,0) skewX(-4deg); }
+      100%{ transform:translate(0,0) skewX(0deg); }
+    }
+
+    .btn{
+      border:1px solid var(--border);
+      background:rgba(0,255,102,.04);
+      color:var(--green);
+      font-family:var(--mono);
+      padding:8px 10px;
+      cursor:pointer;
+      transition:transform .05s ease, background .2s ease;
+      box-shadow:0 0 10px rgba(0,255,102,.12);
+      text-transform:uppercase;
+      letter-spacing:1px;
+      font-size:12px;
+    }
+    .btn:hover{ background:rgba(0,255,102,.08); }
+    .btn:active{ transform:translateY(1px); }
+    .btn[disabled]{ opacity:.5; cursor:not-allowed; }
+
+    .grid{
+      display:grid;
+      grid-template-columns: 1fr;
+      gap:14px;
+      margin-top:14px;
+    }
+
+    .panel{
+      border:1px solid var(--border);
+      box-shadow:0 0 18px var(--glow);
+      background:rgba(0,255,102,.02);
+    }
+
+    .panel-header{
+      padding:10px 14px;
+      border-bottom:1px solid var(--border);
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:10px;
+    }
+
+    .panel-header .label{
+      letter-spacing:2px;
+      text-transform:uppercase;
+      font-size:12px;
+      color:var(--dim);
+    }
+
+    .panel-body{
+      padding:12px 14px;
+    }
+
+    .rows{
+      display:flex;
+      flex-direction:column;
+      border:1px solid var(--border);
+    }
+
+    .row{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:12px;
+      padding:10px 12px;
+      border-bottom:1px solid var(--border);
+    }
+    .row:last-child{ border-bottom:none; }
+
+    .k{
+      color:var(--dim);
+      font-size:13px;
+      letter-spacing:1px;
+      text-transform:uppercase;
+    }
+    .v{
+      color:var(--green);
+      font-weight:700;
+      text-align:right;
+      overflow:hidden;
+      text-overflow:ellipsis;
+      white-space:nowrap;
+      max-width:60%;
+    }
+    .loading{ color: var(--yellow); font-weight:700; }
+    .error{ color: var(--red); font-weight:900; }
+
+    .subnote{
+      margin-top:10px;
+      color:rgba(0,255,102,.6);
+      font-size:12px;
+      line-height:1.4;
+      border-top:1px solid var(--border);
+      padding-top:10px;
+    }
+
+    /* Boot overlay terminal */
+    .boot{
+      position:fixed;
+      inset:0;
+      background:#000;
+      color:var(--green);
+      display:flex;
+      align-items:flex-start;
+      justify-content:center;
+      padding:22px;
+      z-index:9999;
+      opacity:1;
+      transition:opacity .35s ease;
+    }
+    .boot.hidden{ opacity:0; pointer-events:none; }
+
+    .boot-inner{
+      width:100%;
+      max-width:860px;
+      border:1px solid var(--border);
+      box-shadow:0 0 26px var(--glow);
+      background:rgba(0,255,102,.02);
+    }
+    .boot-top{
+      padding:10px 14px;
+      border-bottom:1px solid var(--border);
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      gap:10px;
+    }
+    .boot-top .sys{
+      letter-spacing:4px;
+      font-weight:800;
+      text-transform:uppercase;
+    }
+    .caret{
+      display:inline-block;
+      width:10px;
+      height:16px;
+      background:var(--green);
+      margin-left:6px;
+      vertical-align:middle;
+      animation: blink 0.8s steps(1,end) infinite;
+    }
+    @keyframes blink{ 50%{ opacity:0; } }
+
+    .boot-log{
+      padding:14px;
+      height:min(55vh,520px);
+      overflow:auto;
+      font-size:13px;
+      line-height:1.45;
+      white-space:pre-wrap;
+    }
+
+    /* ASCII graph */
+    pre.ascii{
+      border:1px solid var(--border);
+      padding:10px 12px;
+      overflow:auto;
+      background:rgba(0,255,102,.02);
+      box-shadow: inset 0 0 12px rgba(0,255,102,.08);
+      min-height:140px;
+    }
+
+    .badge{
+      font-size:12px;
+      letter-spacing:1px;
+      padding:2px 8px;
+      border:1px solid var(--border);
+      color:var(--dim);
+      background:rgba(0,255,102,.03);
+      white-space:nowrap;
+    }
+    .badge.warn{ color:var(--yellow); border-color:rgba(255,255,0,.45); }
+    .badge.bad{ color:var(--red); border-color:rgba(255,0,51,.5); }
+
+    @media (min-width: 820px){
+      .grid{ grid-template-columns: 1fr 1fr; }
+      .span2{ grid-column: 1 / -1; }
+    }
+
+
+    .footer {
+    margin-top: 18px;
+    padding-top: 10px;
+    border-top: 1px dashed rgba(0,255,102,.25);
+    text-align: center;
+    font-size: 12px;
+    letter-spacing: 1px;
+    color: rgba(0,255,102,.55);
+}
+
+.footer .sig {
+    color: #00ff66;
+    font-weight: bold;
+    text-shadow: 0 0 6px rgba(0,255,102,.5);
+}
+
+@keyframes softPulse {
+    0%,100% { opacity: .7; }
+    50% { opacity: 1; }
+}
+
+.footer {
+    animation: softPulse 20s infinite;
+}
+
+
+  </style>
+</head>
+
+<body>
+  <!-- BOOT OVERLAY -->
+  <div class="boot" id="boot">
+    <div class="boot-inner">
+      <div class="boot-top">
+        <div class="sys" id="sysTitle">TERMINAL TERMINAL TERMINAL<span class="caret"></span></div>
+        <div class="badge" id="bootState">INIT</div>
+      </div>
+      <div class="boot-log" id="bootLog"></div>
+    </div>
+  </div>
+
+  <div class="container">
+    <div class="titlebar">
+      <div class="title-left">
+        <span class="diamond"></span>
+        <div class="title" id="mainTitle">TERMINAL TERMINAL TERMINAL</div>
+      </div>
+      <button class="btn" id="copyIpBtn" disabled>COPY IP</button>
+    </div>
+
+    <div class="grid">
+      <!-- INFO PANEL -->
+      <div class="panel">
+        <div class="panel-header">
+          <span class="label">IDENTITY</span>
+          <span class="badge" id="statusBadge">CONNECTING</span>
+        </div>
+        <div class="panel-body">
+          <div class="rows">
+            <div class="row"><span class="k">Operating System</span><span class="v" id="os">Unknown</span></div>
+            <div class="row"><span class="k">IP Address</span><span class="v loading" id="ip">Loading...</span></div>
+            <div class="row"><span class="k">Country</span><span class="v loading" id="country">Loading...</span></div>
+            <div class="row"><span class="k">City</span><span class="v loading" id="city">Loading...</span></div>
+            <div class="row"><span class="k">ISP</span><span class="v loading" id="isp">Loading...</span></div>
+            <div class="row"><span class="k">Timezone</span><span class="v loading" id="tz">Loading...</span></div>
+            <div class="row"><span class="k">VPN / Proxy</span><span class="v loading" id="vpn">Loading...</span></div>
+          </div>
+          <div class="footer">
+    Terminal test by <span class="sig">HMHMHM</span> · 2025 · 
+</div>
+
+
+         
+        </div>
+      </div>
+
+      <!-- PING PANEL -->
+      <div class="panel">
+        <div class="panel-header">
+          <span class="label">NETWORK</span>
+          <span class="badge" id="pingBadge">PING: -- ms</span>
+        </div>
+        <div class="panel-body">
+          <div class="rows">
+            <div class="row"><span class="k">Latency</span><span class="v loading" id="pingMs">Loading...</span></div>
+            <div class="row"><span class="k">Packet Loss</span><span class="v" id="loss">0%</span></div>
+            <div class="row"><span class="k">Jitter</span><span class="v" id="jitter">-- ms</span></div>
+            <div class="row"><span class="k">Status</span><span class="v" id="netStatus">STANDBY</span></div>
+          </div>
+          <div class="subnote">
+            Simulated ping. Alert triggers if ping &gt; 150 ms.
+          </div>
+        </div>
+      </div>
+
+      <!-- ASCII GRAPH -->
+     
+    </div>
+  </div>
+  
+
+  <!-- MAIN (info + UI) -->
+  <script src="./main.js"></script>
+
+  <!-- SEPARATE: ping + graph -->
+  <script src="./ping.js"></script>
+  <script src="./graph.js"></script>
+</body>
+</html>
+<script>
+
+(() => {
+  // ===== Elements =====
+  const el = (id) => document.getElementById(id);
+
+  const boot = el("boot");
+  const bootLog = el("bootLog");
+  const bootState = el("bootState");
+  const mainTitle = el("mainTitle");
+  const sysTitle = el("sysTitle");
+
+  const statusBadge = el("statusBadge");
+  const copyIpBtn = el("copyIpBtn");
+
+  const osEl = el("os");
+  const ipEl = el("ip");
+  const countryEl = el("country");
+  const cityEl = el("city");
+  const ispEl = el("isp");
+  const tzEl = el("tz");
+  const vpnEl = el("vpn");
+
+  // ===== Hacker-ish typing helpers =====
+  const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+  function setValue(node, value, isError=false){
+    node.textContent = value;
+    node.classList.remove("loading","error");
+    if (isError) node.classList.add("error");
+  }
+
+  function setLoading(node){
+    node.classList.remove("error");
+    node.classList.add("loading");
+  }
+
+  function glitchTitle(){
+    mainTitle.classList.add("glitch");
+    sysTitle.classList.add("glitch");
+    setTimeout(() => {
+      mainTitle.classList.remove("glitch");
+      sysTitle.classList.remove("glitch");
+    }, 450);
+  }
+
+  // Re-glitch every 15s
+  setInterval(glitchTitle, 15000);
+
+  // ===== OS detect =====
+  function getOS(){
+    const ua = navigator.userAgent;
+    let os = "Unknown";
+    if (ua.includes("Win")) os = "Windows";
+    else if (ua.includes("Mac")) os = "MacOS";
+    else if (ua.includes("Linux")) os = "Linux";
+    else if (ua.includes("Android")) os = "Android";
+    else if (ua.includes("iPhone") || ua.includes("iPad") || ua.includes("iOS")) os = "iOS";
+    osEl.textContent = os;
+  }
+
+  // ===== Boot lines (hex vibe) =====
+  function hexNoise(n=16){
+    const chars = "0123456789ABCDEF";
+    let out = "";
+    for(let i=0;i<n;i++) out += chars[(Math.random()*chars.length)|0];
+    return out;
+  }
+
+  async function bootSequence(){
+    const lines = [
+      `[${hexNoise()}] BOOTSTRAP :: initializing subsystems`,
+      `[${hexNoise()}] LOADER    :: mapping memory pages`,
+      `[${hexNoise()}] IO        :: attaching network interface`,
+      `[${hexNoise()}] DNS       :: resolving endpoints`,
+      `[${hexNoise()}] SECURE    :: handshake negotiation`,
+      `[${hexNoise()}] PROC      :: spawning telemetry thread`,
+      `[${hexNoise()}] GRAPH     :: latency stream binding`,
+      `[${hexNoise()}] OK        :: entering interactive mode`
+    ];
+
+    bootState.textContent = "BOOT";
+    for (let i=0;i<lines.length;i++){
+      bootLog.textContent += lines[i] + "\n";
+      bootLog.scrollTop = bootLog.scrollHeight;
+      await sleep(220 + (Math.random()*140));
+    }
+    bootState.textContent = "READY";
+    await sleep(300);
+    boot.classList.add("hidden");
+    await sleep(400);
+  }
+
+  // ===== Robust fetch with fallback =====
+  async function safeFetchJSON(url, timeoutMs=6000){
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), timeoutMs);
+    try{
+      const res = await fetch(url, { signal: ctrl.signal, cache: "no-store" });
+      if(!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } finally {
+      clearTimeout(t);
+    }
+  }
+
+  // Sources:
+  // 1) ipify: IP only
+  // 2) ipwho.is: geo + isp + timezone + (sometimes proxy/vpn flags)
+  // 3) ipapi.co: geo (fallback)
+  async function getIPAndGeo(){
+    statusBadge.textContent = "CONNECTING";
+
+    // show loading
+    [ipEl,countryEl,cityEl,ispEl,tzEl,vpnEl].forEach(setLoading);
+    ipEl.textContent = "Loading...";
+    countryEl.textContent = "Loading...";
+    cityEl.textContent = "Loading...";
+    ispEl.textContent = "Loading...";
+    tzEl.textContent = "Loading...";
+    vpnEl.textContent = "Loading...";
+
+    let ip = null;
+    let geo = null;
+
+    // Step 1: IP
+    try{
+      const ipify = await safeFetchJSON("https://api.ipify.org?format=json", 6000);
+      ip = ipify?.ip || null;
+    } catch(e){
+      // fallback attempt: ipapi has ip too
+      try{
+        const ipapi = await safeFetchJSON("https://ipapi.co/json/", 6000);
+        ip = ipapi?.ip || null;
+      } catch(_) {}
+    }
+
+    if(!ip){
+      statusBadge.textContent = "ERROR";
+      setValue(ipEl, "ERROR", true);
+      ["country","city","isp","tz","vpn"].forEach(id => setValue(el(id), "ERROR", true));
+      return;
+    }
+
+    setValue(ipEl, ip);
+    copyIpBtn.disabled = false;
+
+    // Step 2: GEO
+    // Prefer ipwho.is because it often includes ISP + timezone and sometimes proxy/vpn
+    try{
+      geo = await safeFetchJSON(`https://ipwho.is/${encodeURIComponent(ip)}`, 6500);
+      // ipwho.is returns { success: true/false, ... }
+      if(geo && geo.success === false) throw new Error("ipwho.is failed");
+    } catch(e){
+      geo = null;
+    }
+
+    // Step 3: fallback geo
+    if(!geo){
+      try{
+        const ipapi = await safeFetchJSON("https://ipapi.co/json/", 6500);
+        geo = {
+          country: ipapi?.country_name,
+          city: ipapi?.city,
+          connection: { isp: ipapi?.org },
+          timezone: { id: ipapi?.timezone },
+          security: null
+        };
+      } catch(e){
+        geo = null;
+      }
+    }
+
+    if(!geo){
+      statusBadge.textContent = "PARTIAL";
+      setValue(countryEl, "N/A");
+      setValue(cityEl, "N/A");
+      setValue(ispEl, "N/A");
+      setValue(tzEl, "N/A");
+      setValue(vpnEl, "UNKNOWN");
+      return;
+    }
+
+    // Normalize fields from ipwho.is style
+    const country = geo.country || geo.country_name || "N/A";
+    const city = geo.city || "N/A";
+
+    const isp =
+      geo.connection?.isp ||
+      geo.isp ||
+      geo.org ||
+      "N/A";
+
+    const tz =
+      geo.timezone?.id ||
+      geo.timezone ||
+      "N/A";
+
+    // VPN/Proxy best-effort (varies by API)
+    let vpnTxt = "UNKNOWN";
+    // ipwho.is sometimes has .security or .proxy (depends on their schema)
+    if (geo.security){
+      const s = geo.security;
+      // common-ish names: vpn, proxy, tor
+      const parts = [];
+      if (typeof s.vpn === "boolean") parts.push(`VPN=${s.vpn ? "YES":"NO"}`);
+      if (typeof s.proxy === "boolean") parts.push(`PROXY=${s.proxy ? "YES":"NO"}`);
+      if (typeof s.tor === "boolean") parts.push(`TOR=${s.tor ? "YES":"NO"}`);
+      vpnTxt = parts.length ? parts.join(" | ") : "UNKNOWN";
+    } else if (typeof geo.proxy === "boolean") {
+      vpnTxt = `PROXY=${geo.proxy ? "YES":"NO"}`;
+    } else if (typeof geo.vpn === "boolean") {
+      vpnTxt = `VPN=${geo.vpn ? "YES":"NO"}`;
+    }
+
+    setValue(countryEl, country);
+    setValue(cityEl, city);
+    setValue(ispEl, isp);
+    setValue(tzEl, tz);
+    setValue(vpnEl, vpnTxt);
+
+    statusBadge.textContent = "ONLINE";
+  }
+
+  // Copy button
+  copyIpBtn.addEventListener("click", async () => {
+    const ip = ipEl.textContent.trim();
+    if(!ip || ip === "Loading..." || ip === "ERROR") return;
+
+    try{
+      await navigator.clipboard.writeText(ip);
+      copyIpBtn.textContent = "COPIED";
+      setTimeout(() => (copyIpBtn.textContent = "COPY IP"), 900);
+    } catch {
+      copyIpBtn.textContent = "FAILED";
+      setTimeout(() => (copyIpBtn.textContent = "COPY IP"), 900);
+    }
+  });
+
+  // Boot + init
+  window.addEventListener("load", async () => {
+    getOS();
+    glitchTitle();
+    await bootSequence();
+    await getIPAndGeo();
+  });
+
+  // Expose tiny hooks for ping/graph modules (optional)
+  window.__TERM__ = window.__TERM__ || {};
+})();
+(() => {
+  // ===== Elements =====
+  const el = (id) => document.getElementById(id);
+
+  const boot = el("boot");
+  const bootLog = el("bootLog");
+  const bootState = el("bootState");
+  const mainTitle = el("mainTitle");
+  const sysTitle = el("sysTitle");
+
+  const statusBadge = el("statusBadge");
+  const copyIpBtn = el("copyIpBtn");
+
+  const osEl = el("os");
+  const ipEl = el("ip");
+  const countryEl = el("country");
+  const cityEl = el("city");
+  const ispEl = el("isp");
+  const tzEl = el("tz");
+  const vpnEl = el("vpn");
+
+  // ===== Hacker-ish typing helpers =====
+  const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+  function setValue(node, value, isError=false){
+    node.textContent = value;
+    node.classList.remove("loading","error");
+    if (isError) node.classList.add("error");
+  }
+
+  function setLoading(node){
+    node.classList.remove("error");
+    node.classList.add("loading");
+  }
+
+  function glitchTitle(){
+    mainTitle.classList.add("glitch");
+    sysTitle.classList.add("glitch");
+    setTimeout(() => {
+      mainTitle.classList.remove("glitch");
+      sysTitle.classList.remove("glitch");
+    }, 450);
+  }
+
+  // Re-glitch every 15s
+  setInterval(glitchTitle, 15000);
+
+  // ===== OS detect =====
+  function getOS(){
+    const ua = navigator.userAgent;
+    let os = "Unknown";
+    if (ua.includes("Win")) os = "Windows";
+    else if (ua.includes("Mac")) os = "MacOS";
+    else if (ua.includes("Linux")) os = "Linux";
+    else if (ua.includes("Android")) os = "Android";
+    else if (ua.includes("iPhone") || ua.includes("iPad") || ua.includes("iOS")) os = "iOS";
+    osEl.textContent = os;
+  }
+
+  // ===== Boot lines (hex vibe) =====
+  function hexNoise(n=16){
+    const chars = "0123456789ABCDEF";
+    let out = "";
+    for(let i=0;i<n;i++) out += chars[(Math.random()*chars.length)|0];
+    return out;
+  }
+
+  async function bootSequence(){
+    const lines = [
+      `[${hexNoise()}] BOOTSTRAP :: initializing subsystems`,
+      `[${hexNoise()}] LOADER    :: mapping memory pages`,
+      `[${hexNoise()}] IO        :: attaching network interface`,
+      `[${hexNoise()}] DNS       :: resolving endpoints`,
+      `[${hexNoise()}] SECURE    :: handshake negotiation`,
+      `[${hexNoise()}] PROC      :: spawning telemetry thread`,
+      `[${hexNoise()}] GRAPH     :: latency stream binding`,
+      `[${hexNoise()}] OK        :: entering interactive mode`
+    ];
+
+    bootState.textContent = "BOOT";
+    for (let i=0;i<lines.length;i++){
+      bootLog.textContent += lines[i] + "\n";
+      bootLog.scrollTop = bootLog.scrollHeight;
+      await sleep(220 + (Math.random()*140));
+    }
+    bootState.textContent = "READY";
+    await sleep(300);
+    boot.classList.add("hidden");
+    await sleep(400);
+  }
+
+  // ===== Robust fetch with fallback =====
+  async function safeFetchJSON(url, timeoutMs=6000){
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), timeoutMs);
+    try{
+      const res = await fetch(url, { signal: ctrl.signal, cache: "no-store" });
+      if(!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } finally {
+      clearTimeout(t);
+    }
+  }
+
+  // Sources:
+  // 1) ipify: IP only
+  // 2) ipwho.is: geo + isp + timezone + (sometimes proxy/vpn flags)
+  // 3) ipapi.co: geo (fallback)
+  async function getIPAndGeo(){
+    statusBadge.textContent = "CONNECTING";
+
+    // show loading
+    [ipEl,countryEl,cityEl,ispEl,tzEl,vpnEl].forEach(setLoading);
+    ipEl.textContent = "Loading...";
+    countryEl.textContent = "Loading...";
+    cityEl.textContent = "Loading...";
+    ispEl.textContent = "Loading...";
+    tzEl.textContent = "Loading...";
+    vpnEl.textContent = "Loading...";
+
+    let ip = null;
+    let geo = null;
+
+    // Step 1: IP
+    try{
+      const ipify = await safeFetchJSON("https://api.ipify.org?format=json", 6000);
+      ip = ipify?.ip || null;
+    } catch(e){
+      // fallback attempt: ipapi has ip too
+      try{
+        const ipapi = await safeFetchJSON("https://ipapi.co/json/", 6000);
+        ip = ipapi?.ip || null;
+      } catch(_) {}
+    }
+
+    if(!ip){
+      statusBadge.textContent = "ERROR";
+      setValue(ipEl, "ERROR", true);
+      ["country","city","isp","tz","vpn"].forEach(id => setValue(el(id), "ERROR", true));
+      return;
+    }
+
+    setValue(ipEl, ip);
+    copyIpBtn.disabled = false;
+
+    // Step 2: GEO
+    // Prefer ipwho.is because it often includes ISP + timezone and sometimes proxy/vpn
+    try{
+      geo = await safeFetchJSON(`https://ipwho.is/${encodeURIComponent(ip)}`, 6500);
+      // ipwho.is returns { success: true/false, ... }
+      if(geo && geo.success === false) throw new Error("ipwho.is failed");
+    } catch(e){
+      geo = null;
+    }
+
+    // Step 3: fallback geo
+    if(!geo){
+      try{
+        const ipapi = await safeFetchJSON("https://ipapi.co/json/", 6500);
+        geo = {
+          country: ipapi?.country_name,
+          city: ipapi?.city,
+          connection: { isp: ipapi?.org },
+          timezone: { id: ipapi?.timezone },
+          security: null
+        };
+      } catch(e){
+        geo = null;
+      }
+    }
+
+    if(!geo){
+      statusBadge.textContent = "PARTIAL";
+      setValue(countryEl, "N/A");
+      setValue(cityEl, "N/A");
+      setValue(ispEl, "N/A");
+      setValue(tzEl, "N/A");
+      setValue(vpnEl, "UNKNOWN");
+      return;
+    }
+
+    // Normalize fields from ipwho.is style
+    const country = geo.country || geo.country_name || "N/A";
+    const city = geo.city || "N/A";
+
+    const isp =
+      geo.connection?.isp ||
+      geo.isp ||
+      geo.org ||
+      "N/A";
+
+    const tz =
+      geo.timezone?.id ||
+      geo.timezone ||
+      "N/A";
+
+    // VPN/Proxy best-effort (varies by API)
+    let vpnTxt = "UNKNOWN";
+    // ipwho.is sometimes has .security or .proxy (depends on their schema)
+    if (geo.security){
+      const s = geo.security;
+      // common-ish names: vpn, proxy, tor
+      const parts = [];
+      if (typeof s.vpn === "boolean") parts.push(`VPN=${s.vpn ? "YES":"NO"}`);
+      if (typeof s.proxy === "boolean") parts.push(`PROXY=${s.proxy ? "YES":"NO"}`);
+      if (typeof s.tor === "boolean") parts.push(`TOR=${s.tor ? "YES":"NO"}`);
+      vpnTxt = parts.length ? parts.join(" | ") : "UNKNOWN";
+    } else if (typeof geo.proxy === "boolean") {
+      vpnTxt = `PROXY=${geo.proxy ? "YES":"NO"}`;
+    } else if (typeof geo.vpn === "boolean") {
+      vpnTxt = `VPN=${geo.vpn ? "YES":"NO"}`;
+    }
+
+    setValue(countryEl, country);
+    setValue(cityEl, city);
+    setValue(ispEl, isp);
+    setValue(tzEl, tz);
+    setValue(vpnEl, vpnTxt);
+
+    statusBadge.textContent = "ONLINE";
+  }
+
+  // Copy button
+  copyIpBtn.addEventListener("click", async () => {
+    const ip = ipEl.textContent.trim();
+    if(!ip || ip === "Loading..." || ip === "ERROR") return;
+
+    try{
+      await navigator.clipboard.writeText(ip);
+      copyIpBtn.textContent = "COPIED";
+      setTimeout(() => (copyIpBtn.textContent = "COPY IP"), 900);
+    } catch {
+      copyIpBtn.textContent = "FAILED";
+      setTimeout(() => (copyIpBtn.textContent = "COPY IP"), 900);
+    }
+  });
+
+  // Boot + init
+  window.addEventListener("load", async () => {
+    getOS();
+    glitchTitle();
+    await bootSequence();
+    await getIPAndGeo();
+  });
+
+  // Expose tiny hooks for ping/graph modules (optional)
+  window.__TERM__ = window.__TERM__ || {};
+})();
+
+
+
+
+
+</script>
